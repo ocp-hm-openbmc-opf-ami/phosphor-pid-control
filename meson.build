@@ -97,6 +97,9 @@ endif
 libsystemd_dep = dependency('libsystemd')
 ipmid_dep = dependency('libipmid')
 
+# OEM thermal policy lives in libpdkhook; only swampd links it (tests stub it).
+libpdkhook_dep = declare_dependency(link_args: '-lpdkhook')
+
 
 if cxx.has_header('CLI/CLI.hpp')
     CLI11_dep = declare_dependency()
@@ -162,7 +165,7 @@ libswampd_sources = [
     'pid/zone.cpp',
     'pid/util.cpp',
     'pid/pidloop.cpp',
-    'pid/actioncontroller.cpp',
+    'pid/oemdispatch.cpp',
     'pid/tuning.cpp',
     'buildjson/buildjson.cpp',
 ]
@@ -189,7 +192,7 @@ executable(
     libswampd_sources,
     implicit_include_directories: false,
     include_directories: root_inc,
-    dependencies: deps,
+    dependencies: [deps, libpdkhook_dep],
     install: true,
     install_dir: get_option('bindir'),
 )

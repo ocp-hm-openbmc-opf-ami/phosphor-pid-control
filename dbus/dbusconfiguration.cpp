@@ -703,38 +703,45 @@ bool init(sdbusplus::bus_t& bus, boost::asio::steady_timer& timer,
                 {
                     continue;
                 }
+
+                conf::OemCondition condition;
+
                 auto nameFind = cfg.find("Name");
                 if (nameFind != cfg.end())
                 {
-                    details.oemconfig.name.push_back(
-                        std::get<std::string>(nameFind->second));
-                }
-                auto maxPwmFind = cfg.find("MaxPwm");
-                if (maxPwmFind != cfg.end())
-                {
-                    details.oemconfig.maxPwm =
-                        std::visit(VariantToIntVisitor(), maxPwmFind->second);
-                }
-                auto minNumberFansFind = cfg.find("MinnumberFailedFans");
-                if (minNumberFansFind != cfg.end())
-                {
-                    details.oemconfig.minNumberFailedFans = std::visit(
-                        VariantToIntVisitor(), minNumberFansFind->second);
+                    condition.name = std::get<std::string>(nameFind->second);
                 }
 
-                auto maxNumberFansFind = cfg.find("MaxnumberFans");
+                // "ActionFunc" names the handler dispatched in the platform
+                // PDK hook (function-pointer style). Fall back to the legacy
+                // "Action" key so existing configurations keep parsing.
+                auto actionFind = cfg.find("ActionFunc");
+                if (actionFind == cfg.end())
+                {
+                    actionFind = cfg.find("Action");
+                }
+                if (actionFind != cfg.end())
+                {
+                    condition.actionFunc =
+                        std::get<std::string>(actionFind->second);
+                }
 
-                if (maxNumberFansFind != cfg.end())
+                // Carry numeric parameters through generically; the hook
+                // consumes whatever it needs (thresholds, target PWM, ...).
+                static const char* const numericKeys[] = {
+                    "MaxPwm", "MinnumberFailedFans", "MaxnumberFans",
+                    "SetMaxPwm"};
+                for (const char* key : numericKeys)
                 {
-                    details.oemconfig.maxnumberFans = std::visit(
-                        VariantToIntVisitor(), maxNumberFansFind->second);
+                    auto found = cfg.find(key);
+                    if (found != cfg.end())
+                    {
+                        condition.params[key] =
+                            std::visit(VariantToDoubleVisitor(), found->second);
+                    }
                 }
-                auto setMaxPwmFind = cfg.find("SetMaxPwm");
-                if (setMaxPwmFind != cfg.end())
-                {
-                    details.oemconfig.setMaxPwm = std::visit(
-                        VariantToIntVisitor(), setMaxPwmFind->second);
-                }
+
+                details.oemConditions.push_back(std::move(condition));
             }
 
             bool accumulateSetPoint = false;

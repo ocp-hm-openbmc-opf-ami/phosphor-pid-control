@@ -71,7 +71,8 @@ std::unordered_map<int64_t, std::shared_ptr<ZoneInterface>> buildZones(
             zoneId, zoneConf->second.minThermalOutput,
             zoneConf->second.failsafePercent, zoneConf->second.cycleTime, mgr,
             modeControlBus, getControlPath(zoneId).c_str(), deferSignals,
-            zoneConf->second.oemconfig, zoneConf->second.accumulateSetPoint);
+            zoneConf->second.oemConditions,
+            zoneConf->second.accumulateSetPoint);
 
         if constexpr (pid_control::conf::DEBUG)
         {
