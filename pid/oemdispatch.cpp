@@ -46,10 +46,10 @@ bool getPowerStatus()
     try
     {
         auto bus = sdbusplus::bus::new_default_system();
-        auto method = bus.new_method_call(
-            "xyz.openbmc_project.State.Chassis",
-            "/xyz/openbmc_project/state/chassis0",
-            "org.freedesktop.DBus.Properties", "Get");
+        auto method =
+            bus.new_method_call("xyz.openbmc_project.State.Chassis",
+                                "/xyz/openbmc_project/state/chassis0",
+                                "org.freedesktop.DBus.Properties", "Get");
         method.append("xyz.openbmc_project.State.Chassis", "CurrentPowerState");
         auto reply = bus.call(method);
         std::variant<std::string> value;

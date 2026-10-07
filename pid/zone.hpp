@@ -75,8 +75,8 @@ class DbusPidZone : public ZoneInterface, public ModeObject
         _zoneId(zone), _maximumSetPoint(),
         _accumulateSetPoint(accumulateSetPoint),
         _minThermalOutputSetPt(minThermalOutput),
-        _zoneFailSafePercent(failSafePercent), _cycleTime(cycleTime),
-        _mgr(mgr), _oemConditions(std::move(oemConditions))
+        _zoneFailSafePercent(failSafePercent), _cycleTime(cycleTime), _mgr(mgr),
+        _oemConditions(std::move(oemConditions))
     {
         if (loggingEnabled)
         {
@@ -176,9 +176,9 @@ class DbusPidZone : public ZoneInterface, public ModeObject
 
                 if (powerStatus)
                 {
-                    setpoint = oem::onFanSensor(_zoneId, sensorName, r.value,
-                                                powerStatus, oemState,
-                                                _oemConditions);
+                    setpoint =
+                        oem::onFanSensor(_zoneId, sensorName, r.value,
+                                         powerStatus, oemState, _oemConditions);
                 }
                 else
                 {

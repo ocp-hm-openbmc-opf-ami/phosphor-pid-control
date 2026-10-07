@@ -380,10 +380,10 @@ void populatePidInfo(
         // named threshold, it is OK, because the SetPointOffset parser
         // splits up the input into individual vectors, each with only a
         // single element, if it detects that SetPointOffset is in use.
-	double reading = 0;
+        double reading = 0;
         try
         {
-		 const std::string& path =
+            const std::string& path =
                 sensorConfig.at(info.inputs.front().name).readPath;
 
             DbusHelper helper(bus);

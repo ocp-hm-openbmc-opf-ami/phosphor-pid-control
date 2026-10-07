@@ -622,10 +622,9 @@ bool DbusPidZone::forceFailSafe(bool modeStatus)
     return true;
 }
 
-void DbusPidZone::addPidControlProcess(const std::string& name,
-                                       const std::string& type,
-                                       double setpoint, sdbusplus::bus_t& bus,
-                                       const std::string& objPath, bool defer)
+void DbusPidZone::addPidControlProcess(
+    const std::string& name, const std::string& type, double setpoint,
+    sdbusplus::bus_t& bus, const std::string& objPath, bool defer)
 {
     _pidsControlProcess[name] = std::make_unique<ProcessObject>(
         bus, objPath.c_str(),
