@@ -38,6 +38,14 @@ std::vector<pdk::OemCondition> toPdk(
     return out;
 }
 
+// One system-bus connection reused across getPowerStatus() calls to avoid a
+// fresh connect/handshake every PID cycle. File-local (internal linkage).
+sdbusplus::bus_t& sharedBus()
+{
+    static sdbusplus::bus_t bus = sdbusplus::bus::new_default_system();
+    return bus;
+}
+
 } // namespace
 
 bool getPowerStatus()
@@ -45,7 +53,7 @@ bool getPowerStatus()
     bool powerOn = false;
     try
     {
-        auto bus = sdbusplus::bus::new_default_system();
+        auto& bus = sharedBus();
         auto method =
             bus.new_method_call("xyz.openbmc_project.State.Chassis",
                                 "/xyz/openbmc_project/state/chassis0",
