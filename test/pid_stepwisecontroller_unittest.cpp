@@ -1,6 +1,8 @@
+#include "errors/exception.hpp"
 #include "pid/controller.hpp"
 #include "pid/ec/stepwise.hpp"
 #include "pid/stepwisecontroller.hpp"
+#include "pid/tuning.hpp"
 #include "test/zone_mock.hpp"
 
 #include <limits>
@@ -89,6 +91,65 @@ TEST(StepwiseControllerTest, HysteresisTestNegative)
     {
         p->process();
     }
+}
+
+TEST(StepwiseControllerTest, EmptyInputsThrow)
+{
+    ZoneMock z;
+    ec::StepwiseInfo initial;
+    EXPECT_THROW(
+        StepwiseController::createStepwiseController(&z, "foo", {}, initial),
+        ControllerBuildException);
+}
+
+TEST(StepwiseControllerTest, InputProcChoosesMaximumAndDebugPrints)
+{
+    ZoneMock z;
+    std::vector<std::string> inputs = {"a", "b"};
+    ec::StepwiseInfo initial;
+    std::unique_ptr<Controller> p =
+        StepwiseController::createStepwiseController(&z, "foo", inputs,
+                                                     initial);
+
+    EXPECT_CALL(z, getCachedValue(StrEq("a"))).WillOnce(Return(10.0));
+    EXPECT_CALL(z, getCachedValue(StrEq("b"))).WillOnce(Return(42.0));
+
+    bool saved = debugEnabled;
+    debugEnabled = true;
+    EXPECT_DOUBLE_EQ(42.0, p->inputProc());
+    debugEnabled = saved;
+}
+
+TEST(StepwiseControllerTest, CeilingOutputAddsRpmCeiling)
+{
+    ZoneMock z;
+    std::vector<std::string> inputs = {"test"};
+    ec::StepwiseInfo initial;
+    initial.isCeiling = true;
+    std::unique_ptr<Controller> p =
+        StepwiseController::createStepwiseController(&z, "foo", inputs,
+                                                     initial);
+
+    EXPECT_CALL(z, addRPMCeiling(1500.0));
+    EXPECT_CALL(z, addSetPoint(::testing::_, ::testing::_)).Times(0);
+    p->outputProc(1500.0);
+}
+
+TEST(StepwiseControllerTest, SetPointOutputWithDebug)
+{
+    ZoneMock z;
+    std::vector<std::string> inputs = {"test"};
+    ec::StepwiseInfo initial;
+    initial.isCeiling = false;
+    std::unique_ptr<Controller> p =
+        StepwiseController::createStepwiseController(&z, "foo", inputs,
+                                                     initial);
+
+    EXPECT_CALL(z, addSetPoint(25.0, "foo"));
+    bool saved = debugEnabled;
+    debugEnabled = true;
+    p->outputProc(25.0);
+    debugEnabled = saved;
 }
 
 } // namespace

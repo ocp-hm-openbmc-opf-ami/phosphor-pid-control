@@ -187,15 +187,35 @@ libmanualcmds = library(
     install_dir: get_option('libdir') / 'ipmid-providers',
 )
 
-executable(
-    'swampd',
-    libswampd_sources,
-    implicit_include_directories: false,
-    include_directories: root_inc,
-    dependencies: [deps, libpdkhook_dep],
-    install: true,
-    install_dir: get_option('bindir'),
-)
+if get_option('tests').enabled()
+    # Use the hermetic OEM stub so test builds need no libpdkhook headers.
+    swampd_test_sources = []
+    foreach s : libswampd_sources
+        if s != 'pid/oemdispatch.cpp'
+            swampd_test_sources += s
+        endif
+    endforeach
+    swampd_test_sources += 'test/stub_oemdispatch.cpp'
+    executable(
+        'swampd',
+        swampd_test_sources,
+        implicit_include_directories: false,
+        include_directories: root_inc,
+        dependencies: [deps],
+        install: true,
+        install_dir: get_option('bindir'),
+    )
+else
+    executable(
+        'swampd',
+        libswampd_sources,
+        implicit_include_directories: false,
+        include_directories: root_inc,
+        dependencies: [deps, libpdkhook_dep],
+        install: true,
+        install_dir: get_option('bindir'),
+    )
+endif
 
 executable(
     'setsensor',
