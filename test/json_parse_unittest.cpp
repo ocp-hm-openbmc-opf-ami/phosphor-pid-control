@@ -1,6 +1,12 @@
 #include "buildjson/buildjson.hpp"
 #include "errors/exception.hpp"
 
+#include <unistd.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+
 #include <gtest/gtest.h>
 
 namespace pid_control
@@ -155,6 +161,65 @@ TEST(ConfigurationVerificationTest, VerifyNoPidInZone)
     )"_json;
 
     EXPECT_THROW(validateJson(j2), ConfigurationException);
+}
+
+TEST(ConfigurationVerificationTest, VerifyMissingPidsKey)
+{
+    auto j2 = R"(
+      {
+        "sensors": [{"name": "fan1", "type": "fan"}],
+        "zones": [{"id": 1}]
+      }
+    )"_json;
+
+    EXPECT_THROW(validateJson(j2), ConfigurationException);
+}
+
+class ParseValidateJsonTest : public ::testing::Test
+{
+  protected:
+    void SetUp() override
+    {
+        path = std::filesystem::temp_directory_path() /
+               ("pidctl_json_" + std::to_string(::getpid()) + ".json");
+    }
+    void TearDown() override
+    {
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+    }
+    void writeFile(const std::string& content)
+    {
+        std::ofstream f(path);
+        f << content;
+    }
+    std::filesystem::path path;
+};
+
+TEST_F(ParseValidateJsonTest, MissingFileThrows)
+{
+    EXPECT_THROW(parseValidateJson(path.string()), ConfigurationException);
+}
+
+TEST_F(ParseValidateJsonTest, MalformedJsonThrows)
+{
+    writeFile("{ this is not json");
+    EXPECT_THROW(parseValidateJson(path.string()), ConfigurationException);
+}
+
+TEST_F(ParseValidateJsonTest, ValidFileReturnsData)
+{
+    writeFile(
+        R"({"sensors":[{"name":"a"}],"zones":[{"pids":[{"name":"p"}]}]})");
+    json data = parseValidateJson(path.string());
+    EXPECT_EQ(1u, data["sensors"].size());
+    EXPECT_EQ("a", data["sensors"][0]["name"]);
+}
+
+TEST_F(ParseValidateJsonTest, ParsedButInvalidThrows)
+{
+    writeFile(R"({"sensors":[{"name":"a"}]})");
+    EXPECT_THROW(parseValidateJson(path.string()), ConfigurationException);
 }
 
 } // namespace

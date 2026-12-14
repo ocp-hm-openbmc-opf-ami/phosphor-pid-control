@@ -1,3 +1,4 @@
+#include "hoststatemonitor.hpp"
 #include "interfaces.hpp"
 #include "sensors/pluggable.hpp"
 #include "test/readinterface_mock.hpp"
@@ -16,8 +17,6 @@ namespace pid_control
 {
 namespace
 {
-
-using ::testing::Invoke;
 
 TEST(PluggableSensorTest, BoringConstructorTest)
 {
@@ -59,7 +58,7 @@ TEST(PluggableSensorTest, TryReadingTest)
     r.value = 0.1;
     r.updated = std::chrono::steady_clock::now();
 
-    EXPECT_CALL(*rip, read()).WillOnce(Invoke([&](void) { return r; }));
+    EXPECT_CALL(*rip, read()).WillOnce([&](void) { return r; });
 
     // TODO(venture): Implement comparison operator for ReadReturn.
     ReadReturn v = p.read();
@@ -89,6 +88,81 @@ TEST(PluggableSensorTest, TryWritingTest)
 
     EXPECT_CALL(*wip, write(value));
     p.write(value);
+}
+
+TEST(PluggableSensorTest, ForcedWriteForwardsToWriteInterface)
+{
+    // The default 3-argument WriteInterface::write forwards to write(value).
+    std::unique_ptr<ReadInterface> ri = std::make_unique<ReadInterfaceMock>();
+    std::unique_ptr<WriteInterface> wi =
+        std::make_unique<WriteInterfaceMock>(0, 255);
+    WriteInterfaceMock* wip = reinterpret_cast<WriteInterfaceMock*>(wi.get());
+
+    PluggableSensor p("name", 1, std::move(ri), std::move(wi));
+
+    int64_t written = -1;
+    EXPECT_CALL(*wip, write(0.75));
+    p.write(0.75, true, &written);
+}
+
+TEST(PluggableSensorTest, GetFailedDefaultsToFalse)
+{
+    std::unique_ptr<ReadInterface> ri = std::make_unique<ReadInterfaceMock>();
+    std::unique_ptr<WriteInterface> wi =
+        std::make_unique<WriteInterfaceMock>(0, 255);
+
+    PluggableSensor p("name", 1, std::move(ri), std::move(wi));
+    EXPECT_FALSE(p.getFailed());
+}
+
+TEST(PluggableSensorTest, GetFailReasonComesFromReader)
+{
+    std::unique_ptr<ReadInterface> ri = std::make_unique<ReadInterfaceMock>();
+    std::unique_ptr<WriteInterface> wi =
+        std::make_unique<WriteInterfaceMock>(0, 255);
+
+    PluggableSensor p("name", 1, std::move(ri), std::move(wi));
+    EXPECT_EQ("Unimplemented", p.getFailReason());
+}
+
+class FailingReader : public ReadInterface
+{
+  public:
+    ReadReturn read() override
+    {
+        return ReadReturn{};
+    }
+    bool getFailed() const override
+    {
+        return true;
+    }
+    std::string getFailReason() const override
+    {
+        return "reader failed";
+    }
+};
+
+TEST(PluggableSensorTest, FailedReaderIsReportedWhenHostOffNotIgnored)
+{
+    PluggableSensor p("name", 1, std::make_unique<FailingReader>(),
+                      std::make_unique<WriteInterfaceMock>(0, 255), false);
+    EXPECT_TRUE(p.getFailed());
+    EXPECT_EQ("reader failed", p.getFailReason());
+}
+
+TEST(PluggableSensorTest, FailedReaderIgnoredOnlyWhileHostIsOff)
+{
+    PluggableSensor p("name", 1, std::make_unique<FailingReader>(),
+                      std::make_unique<WriteInterfaceMock>(0, 255), true);
+    try
+    {
+        auto& host = HostStateMonitor::getInstance();
+        EXPECT_EQ(host.isPowerOn(), p.getFailed());
+    }
+    catch (const std::exception&)
+    {
+        GTEST_SKIP() << "no default D-Bus available";
+    }
 }
 
 } // namespace

@@ -137,6 +137,46 @@ TEST(SensorsFromJson, validateOptionalFields)
     EXPECT_EQ(output["fan1"].unavailableAsFailed, true);
 }
 
+TEST(SensorsFromJson, IgnoreFailIfHostOffAndExplicitTimeout)
+{
+    auto j2 = R"(
+      {
+        "sensors": [{
+            "name": "t1",
+            "type": "temp",
+            "readPath": "/xyz/openbmc_project/sensors/temperature/t1",
+            "ignoreFailIfHostOff": true,
+            "timeout": 7
+        }]
+      }
+    )"_json;
+
+    auto output = buildSensorsFromJson(j2);
+    ASSERT_EQ(1u, output.size());
+    EXPECT_TRUE(output["t1"].ignoreFailIfHostOff);
+    EXPECT_EQ(7, output["t1"].timeout);
+}
+
+TEST(SensorsFromJson, NonFanTypesIgnoreMinAndMax)
+{
+    auto j2 = R"(
+      {
+        "sensors": [{
+            "name": "t1",
+            "type": "temp",
+            "readPath": "/xyz/openbmc_project/sensors/temperature/t1",
+            "min": 5,
+            "max": 50
+        }]
+      }
+    )"_json;
+
+    auto output = buildSensorsFromJson(j2);
+    ASSERT_EQ(1u, output.size());
+    EXPECT_EQ(0, output["t1"].min);
+    EXPECT_EQ(0, output["t1"].max);
+}
+
 TEST(SensorsFromJson, twoSensors)
 {
     // Same as one sensor, but two.

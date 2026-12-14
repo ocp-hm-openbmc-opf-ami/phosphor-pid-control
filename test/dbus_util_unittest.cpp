@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -213,6 +214,76 @@ TEST(SetZoneIndexTest, ZoneListNotEmptyAssignsIntoGap)
 
     EXPECT_THAT(setZoneIndex("c", zones, 0), Eq(1));
     EXPECT_THAT(zones, ContainerEq(expected_zones));
+}
+
+TEST(GetSensorUnitTest, MapsTypesToUnits)
+{
+    EXPECT_EQ("xyz.openbmc_project.Sensor.Value.Unit.RPMS",
+              getSensorUnit("fan"));
+    EXPECT_EQ("xyz.openbmc_project.Sensor.Value.Unit.DegreesC",
+              getSensorUnit("temp"));
+    EXPECT_EQ("xyz.openbmc_project.Sensor.Value.Unit.DegreesC",
+              getSensorUnit("margin"));
+    EXPECT_EQ("xyz.openbmc_project.Sensor.Value.Unit.Watts",
+              getSensorUnit("power"));
+    EXPECT_EQ("xyz.openbmc_project.Sensor.Value.Unit.Watts",
+              getSensorUnit("powersum"));
+    EXPECT_EQ("unknown", getSensorUnit("bogus"));
+}
+
+TEST(ValidTypeTest, AcceptsKnownRejectsUnknown)
+{
+    for (const char* t : {"fan", "temp", "margin", "power", "powersum"})
+    {
+        EXPECT_TRUE(validType(t)) << t;
+    }
+    EXPECT_FALSE(validType("bogus"));
+    EXPECT_FALSE(validType(""));
+}
+
+TEST(GetMatchTest, BuildsPropertiesChangedRule)
+{
+    std::string rule = getMatch("/xyz/openbmc_project/sensors/fan_tach/fan0");
+    EXPECT_NE(std::string::npos, rule.find("PropertiesChanged"));
+    EXPECT_NE(std::string::npos,
+              rule.find("/xyz/openbmc_project/sensors/fan_tach/fan0"));
+}
+
+TEST(ScaleSensorReadingTest, ScalesIntoUnitRange)
+{
+    double v = 60.0;
+    scaleSensorReading(20.0, 100.0, v);
+    EXPECT_DOUBLE_EQ(0.5, v);
+}
+
+TEST(ScaleSensorReadingTest, NonPositiveMaxLeavesValue)
+{
+    double v = 5.0;
+    scaleSensorReading(-10.0, 0.0, v);
+    EXPECT_DOUBLE_EQ(5.0, v);
+}
+
+TEST(ScaleSensorReadingTest, MaxNotAboveMinLeavesValue)
+{
+    double v = 5.0;
+    scaleSensorReading(10.0, 10.0, v);
+    EXPECT_DOUBLE_EQ(5.0, v);
+}
+
+TEST(VariantVisitorTest, ToDoubleConvertsArithmeticAndThrowsOtherwise)
+{
+    EXPECT_DOUBLE_EQ(3.0, VariantToDoubleVisitor()(int32_t{3}));
+    EXPECT_DOUBLE_EQ(2.5, VariantToDoubleVisitor()(2.5));
+    EXPECT_THROW(VariantToDoubleVisitor()(std::string("x")),
+                 std::invalid_argument);
+}
+
+TEST(VariantVisitorTest, ToIntConvertsArithmeticAndThrowsOtherwise)
+{
+    EXPECT_EQ(7, VariantToIntVisitor()(7.9));
+    EXPECT_EQ(4, VariantToIntVisitor()(uint8_t{4}));
+    EXPECT_THROW(VariantToIntVisitor()(std::string("x")),
+                 std::invalid_argument);
 }
 
 } // namespace

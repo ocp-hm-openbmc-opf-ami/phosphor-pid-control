@@ -12,6 +12,7 @@
 #include <xyz/openbmc_project/Sensor/Threshold/Critical/common.hpp>
 #include <xyz/openbmc_project/Sensor/Value/common.hpp>
 #include <xyz/openbmc_project/State/Decorator/Availability/common.hpp>
+#include <xyz/openbmc_project/State/Decorator/OperationalStatus/common.hpp>
 
 #include <cmath>
 #include <cstdint>
@@ -28,7 +29,6 @@ namespace pid_control
 namespace
 {
 
-using ::testing::Invoke;
 using ::testing::IsNull;
 using ::testing::NotNull;
 using ::testing::Return;
@@ -88,16 +88,16 @@ class DbusPassiveTestObj : public ::testing::Test
 
         EXPECT_CALL(*helper,
                     getProperties(StrEq("asdf"), StrEq(path), NotNull()))
-            .WillOnce(Invoke([&]([[maybe_unused]] const std::string& service,
-                                 [[maybe_unused]] const std::string& path,
-                                 SensorProperties* prop) {
+            .WillOnce([&]([[maybe_unused]] const std::string& service,
+                          [[maybe_unused]] const std::string& path,
+                          SensorProperties* prop) {
                 prop->scale = _scale;
                 prop->value = _value;
                 prop->unit = "x";
                 prop->min = 0;
                 prop->max = 0;
                 prop->available = true;
-            }));
+            });
         EXPECT_CALL(*helper, thresholdsAsserted(StrEq("asdf"), StrEq(path)))
             .WillOnce(Return(false));
 
@@ -179,20 +179,20 @@ TEST_F(DbusPassiveTestObj, VerifyHandlesDbusSignal)
     // msg.read(msgSensor, msgData);
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 's', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             // Read the first parameter, the string.
             *s = SensorValue::interface;
             return 0;
-        }))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        })
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             *s = Value;
             // Read the string in the pair (dictionary).
             return 0;
-        }));
+        });
 
     // std::map
     EXPECT_CALL(sdbus_mock,
@@ -217,12 +217,12 @@ TEST_F(DbusPassiveTestObj, VerifyHandlesDbusSignal)
         .WillOnce(Return(0));
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 'x', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             int64_t* s = static_cast<int64_t*>(p);
             *s = xValue;
             return 0;
-        }));
+        });
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_exit_container(IsNull()))
         .WillOnce(Return(0))  /* variant. */
@@ -251,20 +251,20 @@ TEST_F(DbusPassiveTestObj, VerifyIgnoresOtherPropertySignal)
     // msg.read(msgSensor, msgData);
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 's', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             // Read the first parameter, the string.
             *s = SensorValue::interface;
             return 0;
-        }))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        })
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             *s = Scale;
             // Read the string in the pair (dictionary).
             return 0;
-        }));
+        });
 
     // std::map
     EXPECT_CALL(sdbus_mock,
@@ -289,12 +289,12 @@ TEST_F(DbusPassiveTestObj, VerifyIgnoresOtherPropertySignal)
         .WillOnce(Return(0));
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 'x', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             int64_t* s = static_cast<int64_t*>(p);
             *s = xScale;
             return 0;
-        }));
+        });
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_exit_container(IsNull()))
         .WillOnce(Return(0))  /* variant. */
@@ -320,20 +320,20 @@ TEST_F(DbusPassiveTestObj, VerifyCriticalThresholdAssert)
     passive->setFailed(false);
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 's', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             // Read the first parameter, the string.
             *s = ThresholdCritical::interface;
             return 0;
-        }))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        })
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             *s = ThresholdCritical::property_names::critical_alarm_high;
             // Read the string in the pair (dictionary).
             return 0;
-        }));
+        });
 
     // std::map
     EXPECT_CALL(sdbus_mock,
@@ -364,12 +364,12 @@ TEST_F(DbusPassiveTestObj, VerifyCriticalThresholdAssert)
         .WillOnce(Return(0));
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 'b', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             bool* s = static_cast<bool*>(p);
             *s = alarm;
             return 0;
-        }));
+        });
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_exit_container(IsNull()))
         .WillOnce(Return(0))  /* variant. */
@@ -395,20 +395,20 @@ TEST_F(DbusPassiveTestObj, VerifyCriticalThresholdDeassert)
     passive->setFailed(true);
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 's', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             // Read the first parameter, the string.
             *s = ThresholdCritical::interface;
             return 0;
-        }))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        })
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             *s = ThresholdCritical::property_names::critical_alarm_high;
             // Read the string in the pair (dictionary).
             return 0;
-        }));
+        });
 
     // std::map
     EXPECT_CALL(sdbus_mock,
@@ -439,12 +439,12 @@ TEST_F(DbusPassiveTestObj, VerifyCriticalThresholdDeassert)
         .WillOnce(Return(0));
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 'b', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             bool* s = static_cast<bool*>(p);
             *s = alarm;
             return 0;
-        }));
+        });
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_exit_container(IsNull()))
         .WillOnce(Return(0))  /* variant. */
@@ -470,20 +470,20 @@ TEST_F(DbusPassiveTestObj, VerifyAvailableDeassert)
     passive->setAvailable(true);
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 's', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             // Read the first parameter, the string.
             *s = DecoratorAvailability::interface;
             return 0;
-        }))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        })
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             *s = DecoratorAvailability::property_names::available;
             // Read the string in the pair (dictionary).
             return 0;
-        }));
+        });
 
     // std::map
     EXPECT_CALL(sdbus_mock,
@@ -514,12 +514,12 @@ TEST_F(DbusPassiveTestObj, VerifyAvailableDeassert)
         .WillOnce(Return(0));
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 'b', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             bool* s = static_cast<bool*>(p);
             *s = asserted;
             return 0;
-        }));
+        });
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_exit_container(IsNull()))
         .WillOnce(Return(0))  /* variant. */
@@ -547,20 +547,20 @@ TEST_F(DbusPassiveTestObj, VerifyAvailableAssert)
     EXPECT_EQ(failed, true);
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 's', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             // Read the first parameter, the string.
             *s = DecoratorAvailability::interface;
             return 0;
-        }))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        })
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             *s = DecoratorAvailability::property_names::available;
             // Read the string in the pair (dictionary).
             return 0;
-        }));
+        });
 
     // std::map
     EXPECT_CALL(sdbus_mock,
@@ -591,12 +591,12 @@ TEST_F(DbusPassiveTestObj, VerifyAvailableAssert)
         .WillOnce(Return(0));
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 'b', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             bool* s = static_cast<bool*>(p);
             *s = asserted;
             return 0;
-        }));
+        });
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_exit_container(IsNull()))
         .WillOnce(Return(0))  /* variant. */
@@ -622,16 +622,16 @@ class DbusPassiveTestUnaSensorNotAsFailedObj : public ::testing::Test
 
         EXPECT_CALL(*helper,
                     getProperties(StrEq("asdf"), StrEq(path), NotNull()))
-            .WillOnce(Invoke([&]([[maybe_unused]] const std::string& service,
-                                 [[maybe_unused]] const std::string& path,
-                                 SensorProperties* prop) {
+            .WillOnce([&]([[maybe_unused]] const std::string& service,
+                          [[maybe_unused]] const std::string& path,
+                          SensorProperties* prop) {
                 prop->scale = _scale;
                 prop->value = _value;
                 prop->unit = "x";
                 prop->min = 0;
                 prop->max = 0;
                 prop->available = true;
-            }));
+            });
         EXPECT_CALL(*helper, thresholdsAsserted(StrEq("asdf"), StrEq(path)))
             .WillOnce(Return(false));
 
@@ -671,20 +671,20 @@ TEST_F(DbusPassiveTestUnaSensorNotAsFailedObj, VerifyAvailableDeassert)
     passive->setAvailable(true);
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 's', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             // Read the first parameter, the string.
             *s = DecoratorAvailability::interface;
             return 0;
-        }))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        })
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             *s = DecoratorAvailability::property_names::available;
             // Read the string in the pair (dictionary).
             return 0;
-        }));
+        });
 
     // std::map
     EXPECT_CALL(sdbus_mock,
@@ -715,12 +715,12 @@ TEST_F(DbusPassiveTestUnaSensorNotAsFailedObj, VerifyAvailableDeassert)
         .WillOnce(Return(0));
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 'b', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             bool* s = static_cast<bool*>(p);
             *s = asserted;
             return 0;
-        }));
+        });
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_exit_container(IsNull()))
         .WillOnce(Return(0))  /* variant. */
@@ -750,20 +750,20 @@ TEST_F(DbusPassiveTestUnaSensorNotAsFailedObj, VerifyAvailableAssert)
     EXPECT_EQ(failed, false);
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 's', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             // Read the first parameter, the string.
             *s = DecoratorAvailability::interface;
             return 0;
-        }))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        })
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             const char** s = static_cast<const char**>(p);
             *s = DecoratorAvailability::property_names::available;
             // Read the string in the pair (dictionary).
             return 0;
-        }));
+        });
 
     // std::map
     EXPECT_CALL(sdbus_mock,
@@ -794,12 +794,12 @@ TEST_F(DbusPassiveTestUnaSensorNotAsFailedObj, VerifyAvailableAssert)
         .WillOnce(Return(0));
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 'b', NotNull()))
-        .WillOnce(Invoke([&]([[maybe_unused]] sd_bus_message* m,
-                             [[maybe_unused]] char type, void* p) {
+        .WillOnce([&]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
             bool* s = static_cast<bool*>(p);
             *s = asserted;
             return 0;
-        }));
+        });
 
     EXPECT_CALL(sdbus_mock, sd_bus_message_exit_container(IsNull()))
         .WillOnce(Return(0))  /* variant. */
@@ -918,6 +918,117 @@ TEST_F(DbusPassiveTest3kMaxIgnoredObj, ReadMinAndMaxReturnsExpected)
 {
     EXPECT_DOUBLE_EQ(0, passive->getMin());
     EXPECT_DOUBLE_EQ(0, passive->getMax());
+}
+
+using DecoratorOperationalStatus = sdbusplus::common::xyz::openbmc_project::
+    state::decorator::OperationalStatus;
+
+// Scripts a one-entry PropertiesChanged payload carrying a bool variant.
+static int driveBoolSignal(sdbusplus::SdBusMock& sdbus_mock, DbusPassive* obj,
+                           const char* iface, const char* prop, bool val)
+{
+    EXPECT_CALL(sdbus_mock, sd_bus_message_ref(IsNull()))
+        .WillOnce(Return(nullptr));
+    sdbusplus::message_t msg(nullptr, &sdbus_mock);
+
+    EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 's', NotNull()))
+        .WillOnce([=]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
+            *static_cast<const char**>(p) = iface;
+            return 0;
+        })
+        .WillOnce([=]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
+            *static_cast<const char**>(p) = prop;
+            return 0;
+        });
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_message_enter_container(IsNull(), 'a', StrEq("{sv}")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(sdbus_mock, sd_bus_message_at_end(IsNull(), 0))
+        .WillOnce(Return(0))
+        .WillOnce(Return(1));
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_message_enter_container(IsNull(), 'e', StrEq("sv")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_message_verify_type(IsNull(), 'v', StrEq("x")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_message_verify_type(IsNull(), 'v', StrEq("d")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_message_verify_type(IsNull(), 'v', StrEq("b")))
+        .WillOnce(Return(1));
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_message_enter_container(IsNull(), 'v', StrEq("b")))
+        .WillOnce(Return(0));
+    EXPECT_CALL(sdbus_mock, sd_bus_message_read_basic(IsNull(), 'b', NotNull()))
+        .WillOnce([=]([[maybe_unused]] sd_bus_message* m,
+                      [[maybe_unused]] char type, void* p) {
+            *static_cast<bool*>(p) = val;
+            return 0;
+        });
+    EXPECT_CALL(sdbus_mock, sd_bus_message_exit_container(IsNull()))
+        .WillRepeatedly(Return(0));
+
+    return handleSensorValue(msg, obj);
+}
+
+TEST_F(DbusPassiveTestObj, CriticalSignalWithoutAlarmPropertyIsIgnored)
+{
+    passive->setFailed(false);
+    EXPECT_EQ(0,
+              driveBoolSignal(sdbus_mock, passive, ThresholdCritical::interface,
+                              "SomethingElse", true));
+    EXPECT_FALSE(passive->getFailed());
+}
+
+TEST_F(DbusPassiveTestObj, CriticalAlarmLowAssertsFailure)
+{
+    passive->setFailed(false);
+    EXPECT_EQ(0,
+              driveBoolSignal(
+                  sdbus_mock, passive, ThresholdCritical::interface,
+                  ThresholdCritical::property_names::critical_alarm_low, true));
+    EXPECT_TRUE(passive->getFailed());
+    EXPECT_EQ("Sensor threshold asserted", passive->getFailReason());
+}
+
+TEST_F(DbusPassiveTestObj, AvailabilitySignalWithoutPropertyIsIgnored)
+{
+    EXPECT_EQ(0, driveBoolSignal(sdbus_mock, passive,
+                                 DecoratorAvailability::interface, "Other",
+                                 false));
+    EXPECT_FALSE(passive->getFailed());
+}
+
+TEST_F(DbusPassiveTestObj, OperationalStatusNotFunctionalFailsSensor)
+{
+    EXPECT_EQ(0, driveBoolSignal(
+                     sdbus_mock, passive, DecoratorOperationalStatus::interface,
+                     DecoratorOperationalStatus::property_names::functional,
+                     false));
+    EXPECT_TRUE(passive->getFailed());
+    EXPECT_EQ("Sensor not functional", passive->getFailReason());
+}
+
+TEST_F(DbusPassiveTestObj, OperationalStatusFunctionalRecovers)
+{
+    passive->setFunctional(false);
+    EXPECT_EQ(0, driveBoolSignal(
+                     sdbus_mock, passive, DecoratorOperationalStatus::interface,
+                     DecoratorOperationalStatus::property_names::functional,
+                     true));
+    EXPECT_FALSE(passive->getFailed());
+}
+
+TEST_F(DbusPassiveTestObj, OperationalStatusSignalWithoutPropertyIsIgnored)
+{
+    EXPECT_EQ(0, driveBoolSignal(sdbus_mock, passive,
+                                 DecoratorOperationalStatus::interface, "Other",
+                                 false));
+    EXPECT_FALSE(passive->getFailed());
 }
 
 } // namespace
