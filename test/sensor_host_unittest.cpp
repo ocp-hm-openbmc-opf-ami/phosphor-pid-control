@@ -1,3 +1,4 @@
+#include "hoststatemonitor.hpp"
 #include "interfaces.hpp"
 #include "sensors/host.hpp"
 #include "sensors/sensor.hpp"
@@ -10,7 +11,9 @@
 
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -98,12 +101,12 @@ TEST(HostSensorTest, VerifyWriteThenReadMatches)
     EXPECT_CALL(sdbus_mock, sd_bus_emit_properties_changed_strv(
                                 IsNull(), StrEq(objPath),
                                 StrEq(SensorValue::interface), NotNull()))
-        .WillOnce(Invoke(
+        .WillOnce(
             [=]([[maybe_unused]] sd_bus* bus, [[maybe_unused]] const char* path,
                 [[maybe_unused]] const char* interface, const char** names) {
                 EXPECT_STREQ("Value", names[0]);
                 return 0;
-            }));
+            });
 
     std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
 
@@ -117,6 +120,93 @@ TEST(HostSensorTest, VerifyWriteThenReadMatches)
 
     // Verify it was updated within the last second.
     EXPECT_TRUE(duration < 1);
+}
+
+TEST(HostSensorTest, GetFailedFalseForFiniteValue)
+{
+    sdbusplus::SdBusMock sdbus_mock;
+    auto bus_mock = sdbusplus::get_mocked_new(&sdbus_mock);
+    const char* objPath = "/asdf/asdf0";
+    std::vector<std::string> properties = {};
+    double d;
+
+    SetupDbusObject(&sdbus_mock, false, objPath, SensorValue::interface,
+                    properties, &d);
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_emit_object_removed(IsNull(), StrEq(objPath)))
+        .WillOnce(Return(0));
+
+    std::unique_ptr<Sensor> s =
+        HostSensor::createTemp("fleeting0", 1, bus_mock, objPath, false);
+    EXPECT_FALSE(s->getFailed());
+}
+
+TEST(HostSensorTest, GetFailedTrueForNonFiniteValue)
+{
+    sdbusplus::SdBusMock sdbus_mock;
+    auto bus_mock = sdbusplus::get_mocked_new(&sdbus_mock);
+    const char* objPath = "/asdf/asdf0";
+    std::vector<std::string> properties = {};
+    double d;
+
+    SetupDbusObject(&sdbus_mock, false, objPath, SensorValue::interface,
+                    properties, &d);
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_emit_object_removed(IsNull(), StrEq(objPath)))
+        .WillOnce(Return(0));
+
+    std::unique_ptr<Sensor> s =
+        HostSensor::createTemp("fleeting0", 1, bus_mock, objPath, false);
+    HostSensor* hs = static_cast<HostSensor*>(s.get());
+    hs->value(std::numeric_limits<double>::quiet_NaN());
+    EXPECT_TRUE(s->getFailed());
+}
+
+TEST(HostSensorTest, NonFiniteValueIgnoredOnlyWhileHostIsOff)
+{
+    sdbusplus::SdBusMock sdbus_mock;
+    auto bus_mock = sdbusplus::get_mocked_new(&sdbus_mock);
+    const char* objPath = "/asdf/asdf0";
+    std::vector<std::string> properties = {};
+    double d;
+
+    SetupDbusObject(&sdbus_mock, false, objPath, SensorValue::interface,
+                    properties, &d);
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_emit_object_removed(IsNull(), StrEq(objPath)))
+        .WillOnce(Return(0));
+
+    std::unique_ptr<Sensor> s =
+        HostSensor::createTemp("fleeting0", 1, bus_mock, objPath, false, true);
+    HostSensor* hs = static_cast<HostSensor*>(s.get());
+    hs->value(std::numeric_limits<double>::quiet_NaN());
+    try
+    {
+        EXPECT_EQ(HostStateMonitor::getInstance().isPowerOn(), s->getFailed());
+    }
+    catch (const std::exception&)
+    {
+        GTEST_SKIP() << "no default D-Bus available";
+    }
+}
+
+TEST(HostSensorTest, WriteIsNotImplemented)
+{
+    sdbusplus::SdBusMock sdbus_mock;
+    auto bus_mock = sdbusplus::get_mocked_new(&sdbus_mock);
+    const char* objPath = "/asdf/asdf0";
+    std::vector<std::string> properties = {};
+    double d;
+
+    SetupDbusObject(&sdbus_mock, false, objPath, SensorValue::interface,
+                    properties, &d);
+    EXPECT_CALL(sdbus_mock,
+                sd_bus_emit_object_removed(IsNull(), StrEq(objPath)))
+        .WillOnce(Return(0));
+
+    std::unique_ptr<Sensor> s =
+        HostSensor::createTemp("fleeting0", 1, bus_mock, objPath, false);
+    EXPECT_THROW(s->write(1.0), std::runtime_error);
 }
 
 } // namespace

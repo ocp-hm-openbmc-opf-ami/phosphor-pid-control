@@ -331,5 +331,104 @@ TEST(ZoneFromJson, getCycleInterval)
     EXPECT_DOUBLE_EQ(zoneConfig[1].minThermalOutput, 3000.0);
 }
 
+TEST(ZoneFromJson, optionalPidAndZoneSettingsAreParsed)
+{
+    std::map<int64_t, conf::PIDConf> pidConfig;
+    std::map<int64_t, conf::ZoneConfig> zoneConfig;
+
+    auto j2 = R"(
+      {
+        "zones" : [{
+          "id": 2,
+          "minThermalOutput": 3000.0,
+          "failsafePercent": 75.0,
+          "accumulateSetPoint": true,
+          "pids": [{
+            "name": "cpuPid",
+            "type": "temp",
+            "inputs": ["cpu0", "cpu1"],
+            "missingIsAcceptable": ["cpu1"],
+            "setpoint": 70.0,
+            "FailSafePercent": 55,
+            "pid": {
+              "samplePeriod": 0.1,
+              "proportionalCoeff": 1.0,
+              "integralCoeff": 0.0,
+              "derivativeCoeff": 0.25,
+              "feedFwdOffsetCoeff": 0.0,
+              "feedFwdGainCoeff": 0.010,
+              "integralLimit_min": 0.0,
+              "integralLimit_max": 0.0,
+              "outLim_min": 30.0,
+              "outLim_max": 100.0,
+              "slewNeg": 0.0,
+              "slewPos": 0.0,
+              "checkHysteresisWithSetpoint": true,
+              "positiveHysteresis": 2.0,
+              "negativeHysteresis": 3.0
+            }
+          }]
+        }]
+      }
+    )"_json;
+
+    std::tie(pidConfig, zoneConfig) = buildPIDsFromJson(j2);
+    ASSERT_EQ(pidConfig.size(), static_cast<u_int64_t>(1));
+
+    EXPECT_TRUE(zoneConfig[2].accumulateSetPoint);
+
+    const auto& pid = pidConfig[2]["cpuPid"];
+    EXPECT_FALSE(pid.inputs[0].missingIsAcceptable);
+    EXPECT_TRUE(pid.inputs[1].missingIsAcceptable);
+    EXPECT_DOUBLE_EQ(pid.failSafePercent, 55.0);
+    EXPECT_TRUE(pid.pidInfo.checkHysterWithSetpt);
+    EXPECT_DOUBLE_EQ(pid.pidInfo.derivativeCoeff, 0.25);
+    EXPECT_DOUBLE_EQ(pid.pidInfo.positiveHysteresis, 2.0);
+    EXPECT_DOUBLE_EQ(pid.pidInfo.negativeHysteresis, 3.0);
+}
+
+TEST(ZoneFromJson, optionalSettingsDefaultWhenAbsent)
+{
+    std::map<int64_t, conf::PIDConf> pidConfig;
+    std::map<int64_t, conf::ZoneConfig> zoneConfig;
+
+    auto j2 = R"(
+      {
+        "zones" : [{
+          "id": 4,
+          "minThermalOutput": 3000.0,
+          "failsafePercent": 75.0,
+          "pids": [{
+            "name": "plain",
+            "type": "fan",
+            "inputs": ["fan1"],
+            "setpoint": 90.0,
+            "pid": {
+              "samplePeriod": 0.1,
+              "proportionalCoeff": 0.0,
+              "integralCoeff": 0.0,
+              "feedFwdOffsetCoeff": 0.0,
+              "feedFwdGainCoeff": 0.010,
+              "integralLimit_min": 0.0,
+              "integralLimit_max": 0.0,
+              "outLim_min": 30.0,
+              "outLim_max": 100.0,
+              "slewNeg": 0.0,
+              "slewPos": 0.0
+            }
+          }]
+        }]
+      }
+    )"_json;
+
+    std::tie(pidConfig, zoneConfig) = buildPIDsFromJson(j2);
+    EXPECT_FALSE(zoneConfig[4].accumulateSetPoint);
+    const auto& pid = pidConfig[4]["plain"];
+    EXPECT_FALSE(pid.inputs[0].missingIsAcceptable);
+    EXPECT_DOUBLE_EQ(pid.failSafePercent, 0.0);
+    EXPECT_FALSE(pid.pidInfo.checkHysterWithSetpt);
+    EXPECT_DOUBLE_EQ(pid.pidInfo.derivativeCoeff, 0.0);
+}
+
 } // namespace
 } // namespace pid_control

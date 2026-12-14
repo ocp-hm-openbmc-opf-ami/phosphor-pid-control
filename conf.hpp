@@ -80,16 +80,17 @@ struct CycleTime
  */
 
 /*
- * Structure for holding the configuration of a OEM conditions.
+ * A single OEM condition parsed from entity-manager. `actionFunc` names the
+ * handler to invoke in the platform PDK hook (function-pointer style
+ * dispatch); `params` carries the numeric parameters for that handler
+ * (thresholds, target PWM, ...). The policy itself lives in the platform
+ * hook library, not in phosphor-pid-control.
  */
-
-struct OemConfig
+struct OemCondition
 {
-    uint8_t maxPwm;
-    uint8_t minNumberFailedFans;
-    uint8_t maxnumberFans;
-    uint8_t setMaxPwm;
-    std::vector<std::string> name;
+    std::string actionFunc;
+    std::string name;
+    std::map<std::string, double> params;
 };
 
 struct ZoneConfig
@@ -103,8 +104,8 @@ struct ZoneConfig
     /* Customize time settings for every cycle */
     CycleTime cycleTime;
 
-    /*OEM conditions structure*/
-    OemConfig oemconfig;
+    /* OEM conditions evaluated by the platform PDK hook. */
+    std::vector<OemCondition> oemConditions;
 
     /* Enable accumulation of the output PWM of different controllers with same
      * sensor */

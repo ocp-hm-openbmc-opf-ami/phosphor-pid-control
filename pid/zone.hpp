@@ -1,14 +1,15 @@
 #pragma once
 
-#include "actioncontroller.hpp"
 #include "conf.hpp"
 #include "controller.hpp"
 #include "failsafeloggers/failsafe_logger_utility.hpp"
 #include "interfaces.hpp"
+#include "oemdispatch.hpp"
 #include "pidcontroller.hpp"
 #include "sensors/manager.hpp"
 #include "sensors/sensor.hpp"
 #include "tuning.hpp"
+#include "util.hpp"
 #include "zone_interface.hpp"
 
 #include <boost/asio.hpp>
@@ -60,20 +61,22 @@ namespace pid_control
  * control mode changes.  It primarily holds all PID loops and holds the sensor
  * value cache that's used per iteration of the PID loops.
  */
-class DbusPidZone : public ZoneInterface, public ModeObject, public ActionOem
+class DbusPidZone : public ZoneInterface, public ModeObject
 {
   public:
     DbusPidZone(int64_t zone, double minThermalOutput, double failSafePercent,
                 conf::CycleTime cycleTime, const SensorManager& mgr,
                 sdbusplus::bus_t& bus, const char* objPath, bool defer,
-                conf::OemConfig oem, bool accumulateSetPoint) :
+                std::vector<conf::OemCondition> oemConditions,
+                bool accumulateSetPoint) :
         ModeObject(bus, objPath,
                    defer ? ModeObject::action::defer_emit
                          : ModeObject::action::emit_object_added),
-        ActionOem(oem), _zoneId(zone), _maximumSetPoint(),
+        _zoneId(zone), _maximumSetPoint(),
         _accumulateSetPoint(accumulateSetPoint),
         _minThermalOutputSetPt(minThermalOutput),
-        _zoneFailSafePercent(failSafePercent), _cycleTime(cycleTime), _mgr(mgr)
+        _zoneFailSafePercent(failSafePercent), _cycleTime(cycleTime), _mgr(mgr),
+        _oemConditions(std::move(oemConditions))
     {
         if (loggingEnabled)
         {
@@ -81,7 +84,6 @@ class DbusPidZone : public ZoneInterface, public ModeObject, public ActionOem
         }
     }
 
-    conf::OemConfig oem;
     bool getManualMode(void) const override;
     /* Could put lock around this since it's accessed from two threads, but
      * only one reader/one writer.
@@ -155,19 +157,8 @@ class DbusPidZone : public ZoneInterface, public ModeObject, public ActionOem
     void processSensorInputs(const std::vector<std::string>& sensorInputs,
                              std::chrono::steady_clock::time_point now)
     {
-        uint8_t readFailureCnt = 0;
-        boost::asio::io_context io;
-        auto conn = std::make_shared<sdbusplus::asio::connection>(io);
-        bool powerStatus = getPowerStatus(conn);
-
-        auto isFanSensor = [&](const std::string& name) {
-            return (name.find(aspeedFan) != std::string::npos) ||
-                   (name.find(psuFan) != std::string::npos);
-        };
-
-        auto isTempSensor = [&](const std::string& name) {
-            return (name.find(tempSensor) != std::string::npos);
-        };
+        bool powerStatus = oem::getPowerStatus();
+        oem::PassState oemState;
 
         for (const auto& sensorInput : sensorInputs)
         {
@@ -178,39 +169,42 @@ class DbusPidZone : public ZoneInterface, public ModeObject, public ActionOem
             std::string sensorName = sensor->getName();
             if (fanSensorLogging == true)
             {
-                if ((isFanSensor(sensorName)))
+                // Fan pass: delegate OEM fan-failure policy to the platform
+                // hook. The hook classifies the sensor and accumulates the
+                // per-pass failure count; non-fan sensors are a no-op.
+                double setpoint = 0;
+
+                if (powerStatus)
                 {
-                    double setpoint = 0;
+                    setpoint =
+                        oem::onFanSensor(_zoneId, sensorName, r.value,
+                                         powerStatus, oemState, _oemConditions);
+                }
+                else
+                {
+                    tryRestartControlLoops();
+                }
 
-                    if (powerStatus)
-                    {
-                        setpoint = processFanAction(r.value, sensorName,
-                                                    &readFailureCnt);
-                    }
-                    else
-                    {
-                        tryRestartControlLoops();
-                    }
-
-                    if (setpoint > 0)
-                    {
-                        DbusPidZone::addSetPoint(setpoint, sensorName);
-                    }
+                if (setpoint > 0)
+                {
+                    DbusPidZone::addSetPoint(setpoint, sensorName);
                 }
             }
             else
             {
-                if (isTempSensor(sensorName))
+                // Thermal pass: delegate OEM thermal policy to the platform
+                // hook. `floor` marks a ceiling-immune minimum set-point.
+                bool floor = false;
+                double setpoint = oem::onThermalSensor(
+                    _zoneId, sensorName, powerStatus, _oemConditions, floor);
+
+                if (setpoint > 0)
                 {
-                    double setpoint = 0;
-
-                    processThermalAction(sensorName, &setpoint);
-
-                    if (setpoint > 0)
+                    if (floor)
                     {
-                        oem_setpoint = setpoint;
-                        DbusPidZone::addSetPoint(setpoint, sensorName);
+                        _oemMinSetPoint = setpoint;
                     }
+                    DbusPidZone::addSetPoint(setpoint, sensorName);
                 }
             }
 
@@ -290,6 +284,10 @@ class DbusPidZone : public ZoneInterface, public ModeObject, public ActionOem
 
     const int64_t _zoneId;
     double _maximumSetPoint = 0;
+    // OEM floor set-point: a minimum PWM immune to RPM ceilings, set by the
+    // platform hook (e.g. on an upper-non-critical thermal event). It is
+    // intentionally never reset, matching the prior OEM behavior.
+    double _oemMinSetPoint = 0;
     std::string _maximumSetPointName;
     std::string _maximumSetPointNamePrev;
     bool _manualMode = false;
@@ -314,6 +312,8 @@ class DbusPidZone : public ZoneInterface, public ModeObject, public ActionOem
     std::map<std::string, ValueCacheEntry> _cachedValuesByName;
     std::map<std::string, ValueCacheEntry> _cachedFanOutputs;
     const SensorManager& _mgr;
+    // OEM conditions for this zone, evaluated by the platform PDK hook.
+    const std::vector<conf::OemCondition> _oemConditions;
 
     std::vector<std::unique_ptr<Controller>> _fans;
     std::vector<std::unique_ptr<Controller>> _thermals;

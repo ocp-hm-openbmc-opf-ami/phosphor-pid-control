@@ -135,15 +135,6 @@ int64_t DbusPidZone::getZoneID(void) const
 
 void DbusPidZone::addSetPoint(double setPoint, const std::string& name)
 {
-    /* exclude disabled pidloop from _maximumSetPoint calculation*/
-    if (!((name.find(aspeedFan)) || (name.find(psuFan))))
-    {
-        if (!isPidProcessEnabled(name))
-        {
-            return;
-        }
-    }
-
     auto profileName = name;
     if (getAccSetPoint())
     {
@@ -168,9 +159,9 @@ void DbusPidZone::addSetPoint(double setPoint, const std::string& name)
      */
     if (_maximumSetPoint < setPoints[profileName])
     {
-        if (setPoint < oem_setpoint)
+        if (setPoint < _oemMinSetPoint)
         {
-            _maximumSetPoint = oem_setpoint;
+            _maximumSetPoint = _oemMinSetPoint;
         }
         else
         {
@@ -631,10 +622,9 @@ bool DbusPidZone::forceFailSafe(bool modeStatus)
     return true;
 }
 
-void DbusPidZone::addPidControlProcess(const std::string& name,
-                                       const std::string& type,
-                                       double setpoint, sdbusplus::bus_t& bus,
-                                       const std::string& objPath, bool defer)
+void DbusPidZone::addPidControlProcess(
+    const std::string& name, const std::string& type, double setpoint,
+    sdbusplus::bus_t& bus, const std::string& objPath, bool defer)
 {
     _pidsControlProcess[name] = std::make_unique<ProcessObject>(
         bus, objPath.c_str(),
